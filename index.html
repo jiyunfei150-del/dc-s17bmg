@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小D × OpenClaw 智能助手实践分享</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3248;
+    --accent: #6c63ff;
+    --accent2: #00d4aa;
+    --accent3: #ff6b6b;
+    --text: #e8eaf6;
+    --text2: #8b92b8;
+    --text3: #5c6490;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'PingFang SC', 'Microsoft YaHei', -apple-system, sans-serif;
+    height: 100vh;
+    overflow: hidden;
+    user-select: none;
+  }
+  .deck {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+  .slide {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 60px 80px;
+    opacity: 0;
+    transform: translateX(60px);
+    transition: all 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+    pointer-events: none;
+  }
+  .slide.active {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: all;
+  }
+  .slide.exit {
+    opacity: 0;
+    transform: translateX(-60px);
+  }
+
+  /* Nav */
+  .nav {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    z-index: 100;
+  }
+  .nav-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--border);
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .nav-dot.active {
+    background: var(--accent);
+    width: 20px;
+    border-radius: 3px;
+  }
+  .nav-btn {
+    position: fixed;
+    bottom: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    padding: 8px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.2s;
+    z-index: 100;
+  }
+  .nav-btn:hover { background: var(--surface2); color: var(--text); }
+  .nav-btn.prev { left: 32px; }
+  .nav-btn.next { right: 32px; }
+  .slide-counter {
+    position: fixed;
+    top: 24px;
+    right: 32px;
+    font-size: 12px;
+    color: var(--text3);
+    z-index: 100;
+  }
+
+  /* Common */
+  .tag {
+    display: inline-block;
+    background: rgba(108,99,255,0.15);
+    color: var(--accent);
+    border: 1px solid rgba(108,99,255,0.3);
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    margin-bottom: 24px;
+  }
+  .tag.green {
+    background: rgba(0,212,170,0.12);
+    color: var(--accent2);
+    border-color: rgba(0,212,170,0.25);
+  }
+  h1 { font-size: 52px; font-weight: 700; line-height: 1.15; }
+  h2 { font-size: 36px; font-weight: 700; }
+  h3 { font-size: 22px; font-weight: 600; }
+  .sub { font-size: 18px; color: var(--text2); margin-top: 12px; line-height: 1.7; }
+  .divider {
+    width: 40px;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 2px;
+    margin: 20px 0;
+  }
+
+  /* Slide 1 - Cover */
+  .cover-grid {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 60px 60px;
+    opacity: 0.3;
+  }
+  .cover-content { position: relative; text-align: center; z-index: 1; }
+  .cover-emoji { font-size: 64px; margin-bottom: 24px; }
+  .cover-badge {
+    display: inline-flex;
+    gap: 8px;
+    margin-top: 32px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .badge {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--text2);
+  }
+
+  /* Slide 2 - Agenda */
+  .agenda-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    width: 100%;
+    max-width: 800px;
+    margin-top: 32px;
+  }
+  .agenda-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    transition: border-color 0.2s;
+  }
+  .agenda-item:hover { border-color: var(--accent); }
+  .agenda-num {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1;
+    opacity: 0.6;
+    min-width: 32px;
+  }
+  .agenda-title { font-size: 15px; font-weight: 600; }
+  .agenda-sub { font-size: 13px; color: var(--text2); margin-top: 4px; }
+
+  /* Slide 3 - Background */
+  .bg-cards {
+    display: flex;
+    gap: 20px;
+    margin-top: 32px;
+    width: 100%;
+    max-width: 860px;
+  }
+  .bg-card {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  .bg-card-icon { font-size: 28px; margin-bottom: 12px; }
+  .bg-card h4 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+  .bg-card p { font-size: 13px; color: var(--text2); line-height: 1.7; }
+
+  /* Slide 4 - Architecture */
+  .arch-flow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 32px 0;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .arch-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 20px;
+    text-align: center;
+    min-width: 120px;
+  }
+  .arch-box.highlight {
+    border-color: var(--accent);
+    background: rgba(108,99,255,0.1);
+  }
+  .arch-box .label { font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+  .arch-box .val { font-size: 14px; font-weight: 600; }
+  .arch-arrow { color: var(--text3); font-size: 18px; }
+
+  .perm-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-top: 24px;
+    width: 100%;
+    max-width: 760px;
+  }
+  .perm-card {
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-top: 3px solid transparent;
+  }
+  .perm-card.admin { border-top-color: #f59e0b; }
+  .perm-card.user  { border-top-color: var(--accent2); }
+  .perm-card.blocked { border-top-color: var(--accent3); }
+  .perm-card .perm-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    margin-bottom: 8px;
+    color: var(--text2);
+  }
+  .perm-card.admin .perm-label { color: #f59e0b; }
+  .perm-card.user .perm-label { color: var(--accent2); }
+  .perm-card.blocked .perm-label { color: var(--accent3); }
+  .perm-card ul { font-size: 13px; color: var(--text2); line-height: 1.9; list-style: none; }
+  .perm-card ul li::before { content: "· "; color: var(--text3); }
+
+  /* Slide 5 - Security */
+  .security-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 28px;
+    width: 100%;
+    max-width: 820px;
+  }
+  .sec-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .sec-icon { font-size: 20px; line-height: 1.4; }
+  .sec-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .sec-desc { font-size: 12px; color: var(--text2); line-height: 1.6; }
+
+  /* Feature slides */
+  .feature-layout {
+    display: flex;
+    gap: 48px;
+    align-items: flex-start;
+    width: 100%;
+    max-width: 960px;
+  }
+  .feature-left { flex: 1; }
+  .feature-right { flex: 1; }
+  .feature-icon { font-size: 56px; margin-bottom: 20px; }
+  .how-list { margin-top: 20px; }
+  .how-step {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    margin-bottom: 16px;
+  }
+  .step-num {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .step-text { font-size: 14px; color: var(--text2); line-height: 1.6; }
+  .step-text strong { color: var(--text); }
+  .demo-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .demo-label {
+    font-size: 11px;
+    color: var(--text3);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    margin-bottom: 10px;
+  }
+  .demo-cmd {
+    background: rgba(108,99,255,0.1);
+    border: 1px solid rgba(108,99,255,0.2);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-family: 'SF Mono', 'Menlo', monospace;
+    font-size: 13px;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+  .demo-output {
+    font-size: 13px;
+    color: var(--text2);
+    line-height: 1.7;
+    border-left: 2px solid var(--accent2);
+    padding-left: 12px;
+  }
+  .feature-tags {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+  }
+  .ftag {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--text2);
+  }
+
+  /* Slide 10 - Matrix */
+  .matrix {
+    width: 100%;
+    max-width: 900px;
+    border-collapse: collapse;
+    margin-top: 28px;
+  }
+  .matrix th {
+    background: var(--surface);
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text2);
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  .matrix td {
+    padding: 14px 16px;
+    font-size: 13px;
+    border-bottom: 1px solid rgba(46,50,72,0.5);
+    vertical-align: middle;
+  }
+  .matrix tr:hover td { background: rgba(108,99,255,0.05); }
+  .matrix .fn { font-weight: 600; color: var(--text); }
+  .matrix .cmd {
+    font-family: monospace;
+    font-size: 12px;
+    background: var(--surface);
+    padding: 3px 8px;
+    border-radius: 4px;
+    color: var(--accent);
+  }
+  .matrix .out { color: var(--text2); }
+  .dot-ok {
+    display: inline-block;
+    width: 8px; height: 8px;
+    background: var(--accent2);
+    border-radius: 50%;
+    margin-right: 6px;
+  }
+
+  /* Slide 11 - Thanks */
+  .thanks-content { text-align: center; }
+  .thanks-content h1 { font-size: 44px; }
+  .qr-area { margin-top: 40px; display: flex; gap: 32px; justify-content: center; }
+  .qr-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 28px;
+    text-align: center;
+  }
+  .qr-box .qr-label { font-size: 12px; color: var(--text2); margin-top: 8px; }
+  .highlight-text { color: var(--accent); }
+  .highlight-text2 { color: var(--accent2); }
+
+  /* Slide 9 - MDA specific */
+  .mda-flow {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 800px;
+    margin-top: 20px;
+  }
+  .mda-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .mda-main {
+    background: var(--surface);
+    border: 1px solid rgba(108,99,255,0.4);
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .mda-agents {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mda-agent {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    text-align: center;
+  }
+  .mda-agent .aname { font-weight: 600; color: var(--accent); }
+  .mda-agent .arole { color: var(--text2); margin-top: 2px; }
+  .mda-reviewer {
+    background: rgba(255,107,107,0.08);
+    border: 1px solid rgba(255,107,107,0.25);
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+    color: #ff9999;
+  }
+  .mda-arrow { color: var(--text3); font-size: 20px; }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <!-- Slide 1: Cover -->
+  <div class="slide active" id="s0">
+    <div class="cover-grid"></div>
+    <div class="cover-content">
+      <div class="cover-emoji">🤖</div>
+      <div class="tag">内部分享 · 2026.03</div>
+      <h1>小D × OpenClaw<br><span class="highlight-text">智能助手</span>实践分享</h1>
+      <p class="sub">从权限规范共创，到五大 AI 能力落地</p>
+      <div class="cover-badge">
+        <span class="badge">飞书集成</span>
+        <span class="badge">多用户体系</span>
+        <span class="badge">文生系列</span>
+        <span class="badge">多助手分析</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 2: Agenda -->
+  <div class="slide" id="s1">
+    <div class="tag">Agenda</div>
+    <h2>今天要聊什么</h2>
+    <div class="divider"></div>
+    <div class="agenda-list">
+      <div class="agenda-item">
+        <div class="agenda-num">01</div>
+        <div>
+          <div class="agenda-title">共创背景</div>
+          <div class="agenda-sub">为什么从零开始设计权限规范</div>
+        </div>
+      </div>
+      <div class="agenda-item">
+        <div class="agenda-num">02</div>
+        <div>
+          <div class="agenda-title">用户权限规范体系</div>
+          <div class="agenda-sub">多用户架构 · 三级权限 · 安全边界</div>
+        </div>
+      </div>
+      <div class="agenda-item">
+        <div class="agenda-num">03</div>
+        <div>
+          <div class="agenda-title">文生系列</div>
+          <div class="agenda-sub">流程图 · 飞书文档 · 多维表格 · 原型图</div>
+        </div>
+      </div>
+      <div class="agenda-item">
+        <div class="agenda-num">04</div>
+        <div>
+          <div class="agenda-title">多助手分析</div>
+          <div class="agenda-sub">并行调研 · 复核验证 · 结构化报告</div>
+        </div>
+      </div>
+      <div class="agenda-item" style="grid-column: 1 / -1;">
+        <div class="agenda-num">05</div>
+        <div>
+          <div class="agenda-title">现场演示 & Q&A</div>
+          <div class="agenda-sub">欢迎提问，也可以当场提需求</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 3: Background -->
+  <div class="slide" id="s2">
+    <div class="tag">背景</div>
+    <h2>我们在解决什么问题</h2>
+    <div class="divider"></div>
+    <div class="bg-cards">
+      <div class="bg-card">
+        <div class="bg-card-icon">😩</div>
+        <h4>通用 AI 助手的局限</h4>
+        <p>无法记住上下文、无法连接内部系统、多人使用时数据混在一起、无法保证数据安全边界</p>
+      </div>
+      <div class="bg-card">
+        <div class="bg-card-icon">🎯</div>
+        <h4>我们的目标</h4>
+        <p>让 AI 助手真正融入飞书工作流，支持多人同时使用，每人数据隔离，能力可扩展</p>
+      </div>
+      <div class="bg-card">
+        <div class="bg-card-icon">🤝</div>
+        <h4>共创方式</h4>
+        <p>与小D一起定义规范、逐步实现 Skill、每个需求直接对话沟通，当场测试当场修</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 4: Permission Architecture -->
+  <div class="slide" id="s3">
+    <div class="tag">Part 1 · 权限规范</div>
+    <h2>多用户架构设计</h2>
+    <div class="divider"></div>
+    <div class="arch-flow">
+      <div class="arch-box"><div class="label">入站消息</div><div class="val">飞书 / TG / Discord</div></div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-box highlight"><div class="label">身份识别</div><div class="val">identity-guard</div></div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-box highlight"><div class="label">Workspace 初始化</div><div class="val">user-workspace</div></div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-box"><div class="label">记忆加载</div><div class="val">memory-core</div></div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-box"><div class="label">业务处理</div><div class="val">各类 Skill</div></div>
+    </div>
+    <div class="perm-grid">
+      <div class="perm-card admin">
+        <div class="perm-label">ADMIN · 管理员</div>
+        <ul>
+          <li>完整 exec 权限</li>
+          <li>查看所有用户状态</li>
+          <li>管理 Agent 配置</li>
+          <li>跳过违规检测</li>
+          <li>发送日报</li>
+        </ul>
+      </div>
+      <div class="perm-card user">
+        <div class="perm-label">USER · 普通用户</div>
+        <ul>
+          <li>使用共享 Skill</li>
+          <li>独立 workspace</li>
+          <li>个人记忆隔离</li>
+          <li>模型切换</li>
+          <li>受违规检测约束</li>
+        </ul>
+      </div>
+      <div class="perm-card blocked">
+        <div class="perm-label">BLOCKED · 封禁</div>
+        <ul>
+          <li>显示剩余封禁时间</li>
+          <li>不处理任何请求</li>
+          <li>自动解封（5分钟）</li>
+          <li>三次违规触发</li>
+          <li>记录安全日志</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 5: Security Boundaries -->
+  <div class="slide" id="s4">
+    <div class="tag">Part 1 · 权限规范</div>
+    <h2>安全边界设计</h2>
+    <div class="divider"></div>
+    <div class="security-list">
+      <div class="sec-item">
+        <div class="sec-icon">🔒</div>
+        <div>
+          <div class="sec-title">数据隔离</div>
+          <div class="sec-desc">每个用户独立 workspace，禁止跨用户读取记忆、对话、配置。任何用户无法查看他人数据。</div>
+        </div>
+      </div>
+      <div class="sec-item">
+        <div class="sec-icon">⚡</div>
+        <div>
+          <div class="sec-title">Exec 权限分级</div>
+          <div class="sec-desc">主 Agent 完整执行权限；外部渠道 Agent 默认禁止 exec，仅允许 Skill 白名单内的预定义命令。</div>
+        </div>
+      </div>
+      <div class="sec-item">
+        <div class="sec-icon">🛡️</div>
+        <div>
+          <div class="sec-title">违规检测（violation-guard）</div>
+          <div class="sec-desc">检测 prompt 注入、路径遍历、权限提升。三级递进：警告 → 严重警告 → 封禁5分钟。</div>
+        </div>
+      </div>
+      <div class="sec-item">
+        <div class="sec-icon">📋</div>
+        <div>
+          <div class="sec-title">Exec 白名单机制</div>
+          <div class="sec-desc">共享 Skill 的 exec 委托必须在 AGENTS.md 注册。参数有正则校验，路径限制在 /tmp/openclaw/ 内。</div>
+        </div>
+      </div>
+      <div class="sec-item">
+        <div class="sec-icon">🚫</div>
+        <div>
+          <div class="sec-title">系统文件访问限制</div>
+          <div class="sec-desc">AGENTS.md、SOUL.md、admins.json 等系统文件只能在 webchat 主会话中操作，禁止在飞书等外部渠道暴露。</div>
+        </div>
+      </div>
+      <div class="sec-item">
+        <div class="sec-icon">📝</div>
+        <div>
+          <div class="sec-title">完整审计日志</div>
+          <div class="sec-desc">所有安全事件写入 security.log，包含用户 hash、操作描述、时间戳。违规行为同步记录到用户日志。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 6: 文生流程图 -->
+  <div class="slide" id="s5">
+    <div class="tag green">Part 2 · 文生系列</div>
+    <div class="feature-layout">
+      <div class="feature-left">
+        <div class="feature-icon">🔀</div>
+        <h2>文生流程图</h2>
+        <div class="divider"></div>
+        <p class="sub" style="font-size:15px">一句描述，自动生成可视化流程图，部署到 GitHub Pages，链接永久有效</p>
+        <div class="how-list">
+          <div class="how-step">
+            <div class="step-num">1</div>
+            <div class="step-text">用自然语言描述流程内容和风格偏好</div>
+          </div>
+          <div class="how-step">
+            <div class="step-num">2</div>
+            <div class="step-text">选择主题配色方案和布局方向</div>
+          </div>
+          <div class="how-step">
+            <div class="step-num">3</div>
+            <div class="step-text">自动生成 HTML，部署到 GitHub Pages</div>
+          </div>
+          <div class="how-step">
+            <div class="step-num">4</div>
+            <div class="step-text"><strong>收到永久链接</strong>，可随时调整，链接不变</div>
+          </div>
+        </div>
+        <div class="feature-tags">
+          <span class="ftag">飞书发链接</span>
+          <span class="ftag">主题可选</span>
+          <span class="ftag">随时调整</span>
+        </div>
+      </div>
+      <div class="feature-right">
+        <div class="demo-box">
+          <div class="demo-label">用户指令</div>
+          <div class="demo-cmd">文生流程图 财务报销审批流程，包含提交、初审、复核、财务确认四个步骤，深色主题</div>
+          <div class="demo-label" style="margin-top:16px">小D 回复</div>
+          <div class="demo-output">
+            ✅ 流程图已生成！<br>
+            🔗 https://jiyunfei150.github.io/xxx/<br>
+            ⏱️ GitHub Pages 首次部署约 30-60 秒<br><br>
+            如需调整（颜色/布局/内容），直接告诉我，链接不变。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 7: 文生飞书文档 + 多维表格 -->
+  <div class="slide" id="s6">
+    <div class="tag green">Part 2 · 文生系列</div>
+    <div class="feature-layout">
+      <div class="feature-left">
+        <div class="feature-icon">📄</div>
+        <h2>文生飞书文档<br>& 多维表格</h2>
+        <div class="divider"></div>
+        <p class="sub" style="font-size:15px">描述文档结构或数据需求，自动填充内容到飞书原生格式</p>
+        <div class="how-list">
+          <div class="how-step">
+            <div class="step-num">1</div>
+            <div class="step-text">在飞书创建空文档/多维表格，发链接给小D</div>
+          </div>
+          <div class="how-step">
+            <div class="step-num">2</div>
+            <div class="step-text">描述你想要的内容结构或数据字段</div>
+          </div>
+          <div class="how-step">
+            <div class="step-num">3</div>
+            <div class="step-text">小D写入标题、正文、表格、数据，飞书文档直接可用</div>
+          </div>
+        </div>
+        <div class="feature-tags">
+          <span class="ftag">飞书原生格式</span>
+          <span class="ftag">块级操作</span>
+          <span class="ftag">多维表格字段</span>
+          <span class="ftag">表格数据</span>
+        </div>
+      </div>
+      <div class="feature-right">
+        <div class="demo-box">
+          <div class="demo-label">示例：账号凭证管理系统设计文档</div>
+          <div class="demo-output">
+            📄 agent_account_info（账号基础信息表）<br>
+            &nbsp;&nbsp;· id, agent_id, channel_type, status<br><br>
+            📄 agent_account_mapping（渠道映射表）<br>
+            &nbsp;&nbsp;· 一对多映射，支持多渠道配置<br><br>
+            📄 agent_account_detail（凭证明细表）<br>
+            &nbsp;&nbsp;· fields JSON列：存储加密凭证<br>
+            &nbsp;&nbsp;· 版本号追踪，支持覆写历史
+          </div>
+        </div>
+        <div class="demo-box" style="margin-top:12px">
+          <div class="demo-label">设计亮点</div>
+          <div class="demo-output">
+            从 EAV 模型 → JSON Column 模型<br>
+            查询从"多行组合"→ 单行直取<br>
+            大幅降低业务查询复杂度
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 8: 文生原型图 -->
+  <div class="slide" id="s7">
+    <div class="tag green">Part 2 · 文生系列</div>
+    <div class="feature-layout">
+      <div class="feature-left">
+        <div class="feature-icon">🖼️</div>
+        <h2>文生原型图</h2>
+        <div class="divider"></div>
+        <p class="sub" style="font-size:15px">描述产品需求，生成多页面 Hi-fi 可交互原型，页面间跳转，部署到 GitHub Pages</p>
+        <div class="how-list">
+          <div class="how-step">
+            <div class="step-num">1</div>
+            <div class="step-text">描述产品类型、页面结构、核心功能</div>
+          </div>
+          <div class="how-step">
+            <div class="step-num">2</div>
+            <div class="step-text">自动生成多页面 HTML，页面间可点击跳转</div>
+          </div>
+          <div class="how-step">
+            <div class="step-num">3</div>
+            <div class="step-text">部署到 GitHub Pages，获得可分享链接</div>
+          </div>
+          <div class="how-step">
+            <div class="step-num">4</div>
+            <div class="step-text"><strong>局部调整</strong>：「调整项目名 + 描述」，链接不变</div>
+          </div>
+        </div>
+        <div class="feature-tags">
+          <span class="ftag">Hi-fi 高保真</span>
+          <span class="ftag">多页面跳转</span>
+          <span class="ftag">财务后台模板</span>
+          <span class="ftag">局部调整</span>
+        </div>
+      </div>
+      <div class="feature-right">
+        <div class="demo-box">
+          <div class="demo-label">用户指令</div>
+          <div class="demo-cmd">文生原型图 一个财务对账后台管理系统，包含：账单列表、对账操作、数据报表三个页面</div>
+          <div class="demo-label" style="margin-top:16px">小D 输出</div>
+          <div class="demo-output">
+            ✅ 原型已生成！<br>
+            📋 「财务对账后台」· 3个页面<br>
+            🔗 https://jiyunfei150.github.io/dc-xxx/<br><br>
+            页面列表：<br>
+            · 账单列表（含筛选、操作按钮）<br>
+            · 对账操作（行内编辑、状态流转）<br>
+            · 数据报表（图表 + 明细）
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 9: 多助手分析 -->
+  <div class="slide" id="s8">
+    <div class="tag">Part 3 · 多助手分析</div>
+    <h2>多助手并行分析</h2>
+    <div class="divider"></div>
+    <div class="mda-flow">
+      <div class="mda-row">
+        <div class="mda-main">🗣️ 多助手分析 游戏界最新动态 --days 7</div>
+        <div class="mda-arrow">→</div>
+        <div style="font-size:13px; color: var(--text2)">AI 推断5个最佳维度</div>
+      </div>
+      <div class="mda-row" style="padding-left: 20px;">
+        <div class="mda-agents">
+          <div class="mda-agent"><div class="aname">云雀</div><div class="arole">最新资讯</div></div>
+          <div class="mda-agent"><div class="aname">晴川</div><div class="arole">销售排行</div></div>
+          <div class="mda-agent"><div class="aname">霜叶</div><div class="arole">玩家舆论</div></div>
+          <div class="mda-agent"><div class="aname">砚秋</div><div class="arole">行业商业</div></div>
+          <div class="mda-agent"><div class="aname">青栀</div><div class="arole">品类趋势</div></div>
+          <div class="mda-agent" style="border-color: rgba(0,212,170,0.3)"><div class="aname" style="color:var(--accent2)">墨白</div><div class="arole">中文社区</div></div>
+        </div>
+        <div style="font-size:12px; color: var(--text3); margin-left: 8px;">并行搜集<br>~2分钟</div>
+      </div>
+      <div class="mda-row" style="padding-left: 20px;">
+        <div class="mda-reviewer">🔍 流萤 · 复核专家 — 交叉验证 · 矛盾检测 · 置信度评估</div>
+      </div>
+      <div class="mda-row" style="padding-left: 20px;">
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <div class="ftag">📋 全员汇报（各助手核心发现）</div>
+          <div class="ftag">✅ 综合分析报告</div>
+          <div class="ftag">📁 完整文件包</div>
+          <div class="ftag">🔍 深挖模式</div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:20px; display:flex; gap:20px; width:100%; max-width:800px;">
+      <div class="demo-box" style="flex:1">
+        <div class="demo-label">数据源（免费）</div>
+        <div class="demo-output">Brave Search · Reddit JSON<br>HN API · RSS 订阅源<br>知乎 · 36氪 · V2EX（中文）</div>
+      </div>
+      <div class="demo-box" style="flex:1">
+        <div class="demo-label">深挖模式</div>
+        <div class="demo-cmd" style="font-size:12px">深挖 Fortnite涨价事件</div>
+        <div class="demo-output">事实核查 + 背景根因 + 影响走向</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 10: Matrix -->
+  <div class="slide" id="s9">
+    <div class="tag">能力矩阵</div>
+    <h2>五大功能总览</h2>
+    <div class="divider"></div>
+    <table class="matrix">
+      <tr>
+        <th>功能</th>
+        <th>触发方式</th>
+        <th>输出形式</th>
+        <th>典型场景</th>
+      </tr>
+      <tr>
+        <td class="fn">🔀 文生流程图</td>
+        <td><span class="cmd">文生流程图</span></td>
+        <td class="out">GitHub Pages 链接</td>
+        <td class="out">审批流、技术架构、业务流程</td>
+      </tr>
+      <tr>
+        <td class="fn">📄 文生飞书文档</td>
+        <td><span class="cmd">飞书文档链接 + 描述</span></td>
+        <td class="out">飞书文档内容（原生块）</td>
+        <td class="out">会议纪要、设计文档、规范文件</td>
+      </tr>
+      <tr>
+        <td class="fn">📊 文生多维表格</td>
+        <td><span class="cmd">飞书表格链接 + 描述</span></td>
+        <td class="out">Bitable 字段 + 数据</td>
+        <td class="out">数据库设计、任务跟踪、数据录入</td>
+      </tr>
+      <tr>
+        <td class="fn">🖼️ 文生原型图</td>
+        <td><span class="cmd">文生原型图</span></td>
+        <td class="out">多页面 Hi-fi HTML</td>
+        <td class="out">产品原型、UI 方案、客户演示</td>
+      </tr>
+      <tr>
+        <td class="fn">🔬 多助手分析</td>
+        <td><span class="cmd">多助手分析</span></td>
+        <td class="out">结构化报告 + zip</td>
+        <td class="out">竞品研究、行业洞察、决策支持</td>
+      </tr>
+    </table>
+    <p style="margin-top: 20px; font-size:13px; color: var(--text3)">
+      <span class="dot-ok"></span>以上所有功能均在飞书私聊中可用 &nbsp;·&nbsp;
+      <span class="dot-ok"></span>数据在用户之间完全隔离 &nbsp;·&nbsp;
+      <span class="dot-ok"></span>支持后续迭代调整
+    </p>
+  </div>
+
+  <!-- Slide 11: Q&A -->
+  <div class="slide" id="s10">
+    <div class="cover-grid" style="opacity:0.15"></div>
+    <div class="thanks-content" style="position:relative;z-index:1">
+      <div style="font-size:56px; margin-bottom:24px">🎉</div>
+      <div class="tag">感谢收看</div>
+      <h1>欢迎提问<br><span class="highlight-text2">也可以现场提需求</span></h1>
+      <p class="sub">有什么想用 AI 解决的问题，<br>我们可以当场一起想怎么做</p>
+      <div class="qr-area">
+        <div class="qr-box">
+          <div style="font-size:13px; color:var(--text2)">📱 飞书私聊 小D</div>
+          <div class="qr-label">发任意消息开始使用</div>
+        </div>
+        <div class="qr-box">
+          <div style="font-size:13px; color:var(--text2)">🔧 技术咨询</div>
+          <div class="qr-label">@吉云飞</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Navigation -->
+<div class="nav" id="nav"></div>
+<button class="nav-btn prev" onclick="go(-1)">← 上一页</button>
+<button class="nav-btn next" onclick="go(1)">下一页 →</button>
+<div class="slide-counter" id="counter"></div>
+
+<script>
+  const total = 11;
+  let cur = 0;
+
+  function render() {
+    document.querySelectorAll('.slide').forEach((s, i) => {
+      s.classList.remove('active', 'exit');
+      if (i === cur) s.classList.add('active');
+    });
+    const nav = document.getElementById('nav');
+    nav.innerHTML = Array.from({length: total}, (_, i) =>
+      `<div class="nav-dot ${i===cur?'active':''}" onclick="jump(${i})"></div>`
+    ).join('');
+    document.getElementById('counter').textContent = `${cur+1} / ${total}`;
+    document.querySelector('.nav-btn.prev').style.opacity = cur === 0 ? '0.3' : '1';
+    document.querySelector('.nav-btn.next').style.opacity = cur === total-1 ? '0.3' : '1';
+  }
+
+  function go(dir) {
+    const next = cur + dir;
+    if (next < 0 || next >= total) return;
+    const slides = document.querySelectorAll('.slide');
+    if (dir > 0) slides[cur].classList.add('exit');
+    cur = next;
+    render();
+  }
+
+  function jump(i) { cur = i; render(); }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') go(1);
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') go(-1);
+  });
+
+  // Touch swipe
+  let tx = 0;
+  document.addEventListener('touchstart', e => tx = e.touches[0].clientX);
+  document.addEventListener('touchend', e => {
+    const dx = tx - e.changedTouches[0].clientX;
+    if (Math.abs(dx) > 50) go(dx > 0 ? 1 : -1);
+  });
+
+  render();
+</script>
+</body>
+</html>
